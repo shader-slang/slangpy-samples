@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 from .Real import Real
-from .CoopVecType import CoopVecType
-
-from slangpy.reflection import SlangType, ScalarType, ArrayType, VectorType
+from slangpy.reflection import SlangType, ScalarType, ArrayType, VectorType, CoopVecType
 from slangpy import TypeReflection
 from typing import Optional
 from enum import Enum
@@ -69,6 +67,9 @@ class RealArray:
         Throws if argument is not an array-like type (plain array, vector, CoopVec) of Reals.
         """
         kind: Optional[ArrayKind] = None
+        # DiffCoopVec is a plain struct wrapping a CoopVec; reflect the wrapped CoopVec instead.
+        if st.name == "DiffCoopVec" and "cv" in st.fields:
+            st = st.fields["cv"].type
         if isinstance(st, ArrayType):
             kind = ArrayKind.array
         elif isinstance(st, VectorType):

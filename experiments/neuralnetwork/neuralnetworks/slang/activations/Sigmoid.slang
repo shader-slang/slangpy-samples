@@ -11,7 +11,7 @@ namespace Activation
 
 public struct Sigmoid<T : IReal, int Width> : IScalarActivation<T, Width>
 {
-    [BackwardDerivative(activate_bwd), PreferRecompute]
+    [BackwardDifferentiable, BackwardDerivative(activate_bwd), PreferRecompute]
     T activate(T x)
     {
         return T(1.0f) / (T(1.0f) + exp(-x));
@@ -21,7 +21,7 @@ public struct Sigmoid<T : IReal, int Width> : IScalarActivation<T, Width>
     {
         let sigmoid = activate(x.p);
         let dSigmoid = sigmoid * (T(1.0f) - sigmoid);
-        x = diffPair(x.p, T.dmul(dSigmoid, grad));
+        x = diffPair(x.p, reinterpret<T.Differential, T>(dSigmoid * reinterpret<T, T.Differential>(grad)));
     }
 };
 
@@ -29,7 +29,7 @@ SCALAR_ACTIVATION_EXTENSION(Sigmoid)
 
 public extension<T : IReal, int Width> Sigmoid<T, Width> : IModel<DiffCoopVec<T, Width>, DiffCoopVec<T, Width>>
 {
-    [BackwardDerivative(backward)]
+    [BackwardDifferentiable, BackwardDerivative(backward)]
     public DiffCoopVec<T, Width> forward(DiffCoopVec<T, Width> x)
     {
         return 1.0f / (1.0f + exp(-x));

@@ -69,7 +69,7 @@ class OptimizerPool:
         if len(self.batched_params) > 0:
             # Convert the mapping to a packed array
             self.mapping_buffer = Tensor.empty(
-                self.optim_type.module.device, dtype="int2", element_count=self.mapping.shape[0]
+                self.optim_type.module.device, shape=(self.mapping.shape[0],), dtype="int2"
             )
             self.mapping_buffer.copy_from_numpy(self.mapping)
 

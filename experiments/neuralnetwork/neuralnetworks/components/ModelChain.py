@@ -70,13 +70,20 @@ class ChainedModelPair(IModel):
 
     @property
     def type_name(self) -> str:
-        return (
+        # The chain is fixed once initialized; cache the name, as get_this() is called on every
+        # dispatch and recomputing it recursively at each level is quadratic in the chain length.
+        cached = getattr(self, "_type_name_cache", None)
+        if cached is not None:
+            return cached
+        name = (
             "ChainedModelPair<"
             f"{self.first.input_type.full_name}, "
             f"{self.first.output_type.full_name}, "
             f"{self.second.output_type.full_name}, "
             f"{self.first.type_name}, {self.second.type_name}>"
         )
+        self._type_name_cache = name
+        return name
 
     def get_this(self):
         return {

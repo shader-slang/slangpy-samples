@@ -3,7 +3,7 @@
 # pyright: reportUnusedImport=false
 
 from .Auto import Auto, AutoSettable, resolve_auto
-from .CoopVecType import CoopVecType
+from slangpy.reflection import CoopVecType
 from .IModel import IModel, ModelError, SlangType
 from .Real import Real
 from .RealArray import RealArray, ArrayKind

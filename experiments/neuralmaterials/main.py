@@ -96,11 +96,15 @@ def main():
     # Load the textures of the reference material we want to learn
     loader = spy.TextureLoader(device)
     material_textures = {
-        "albedoMap": loader.load_texture("PavingStones070_2K.diffuse.jpg", {"load_as_srgb": True}),
-        "metalRoughMap": loader.load_texture(
-            "PavingStones070_2K.roughness.jpg", {"load_as_srgb": False}
+        "albedoMap": loader.load_texture(
+            "PavingStones070_2K.diffuse.jpg", {"srgb_mode": spy.SRGBMode.srgb}
         ),
-        "normalMap": loader.load_texture("PavingStones070_2K.normal.jpg", {"load_as_srgb": False}),
+        "metalRoughMap": loader.load_texture(
+            "PavingStones070_2K.roughness.jpg", {"srgb_mode": spy.SRGBMode.linear}
+        ),
+        "normalMap": loader.load_texture(
+            "PavingStones070_2K.normal.jpg", {"srgb_mode": spy.SRGBMode.linear}
+        ),
         "sampler": device.create_sampler(),
         "_type": "TexturedMaterial",
     }
@@ -136,6 +140,11 @@ def main():
     else:
         grad_scale = 1.0
     optimizer.initialize(module, neural_material.parameters())
+
+    # Pack the model into a shader object once. Its parameter tensors don't change, so the
+    # packed object can be reused for every call, which avoids re-marshalling the nested
+    # model on each dispatch.
+    packed_material = spy.pack(module, neural_material)
     # Scale up the loss scale to compensate for the gradient scaling
     loss_scale = grad_scale / math.prod(batch_shape)
 
@@ -152,7 +161,7 @@ def main():
         for i in range(num_batches_per_epoch):
             # Train material and compute gradients
             module.trainMaterial(
-                material_textures, neural_material, rng, loss_scale, _append_to=cmd
+                material_textures, packed_material, rng, loss_scale, _append_to=cmd
             )
             # Run the optimizer to update the parameters with the gradients
             optimizer.step(cmd)
@@ -164,7 +173,7 @@ def main():
 
         # Render the current state of the neural material
         module.renderMaterial(
-            material_textures, neural_material, iteration, pixel=spy.call_id(), _result=app.output
+            material_textures, packed_material, iteration, pixel=spy.call_id(), _result=app.output
         )
         iteration += 1
 

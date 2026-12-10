@@ -22,7 +22,10 @@ public struct DiffCoopVec<T : IReal, int N> : IDifferentiable, IArray<T>, IArith
     [BackwardDifferentiable] public __init(T x) { this = fill(x); }
     [BackwardDifferentiable] public __init<S : IReal>(S x) { this = fill(x); }
     [BackwardDifferentiable] public __init(This x) { this = x; }
-    [BackwardDifferentiable] public __init<S : IReal>(DiffCoopVec<S, N> x) { cv = CoopVec<T, N>(x.cv); }
+    // Precision conversion goes through cast(), which has an explicit derivative: the CoopVec
+    // conversion constructor is not differentiable, and differentiating through it directly gives
+    // zero gradients on D3D12 (https://github.com/shader-slang/slang/issues/14926).
+    [BackwardDifferentiable] public __init<S : IReal>(DiffCoopVec<S, N> x) { this = cast(x); }
     public __init(no_diff CoopVec<T, N> x) { cv = x; }
 
     public int getCount()
@@ -49,14 +52,14 @@ public struct DiffCoopVec<T : IReal, int N> : IDifferentiable, IArray<T>, IArith
     [BackwardDifferentiable] public T[N] toArray() { return toArray(this); }
     [BackwardDifferentiable] public vector<T, N> toVector() { return toVector(this); }
 
-    public static Differential dzero() { return Differential(T(0.0f)); }
-    public static Differential dadd(Differential a, Differential b) { return a + b; }
-    public static Differential dmul<S : __BuiltinRealType>(S factor, Differential d) { return This(__realCast<T>(factor) * d.cv); }
+    [BackwardDifferentiable] public static Differential dzero() { return Differential(T(0.0f)); }
+    [BackwardDifferentiable] public static Differential dadd(Differential a, Differential b) { return a + b; }
+    [BackwardDifferentiable] public static Differential dmul<S : __BuiltinRealType>(S factor, Differential d) { return This(__realCast<T>(factor) * d.cv); }
 
     [BackwardDerivative(fill_bwd)]
     public static This fill<S : IReal>(S x) { return This(CoopVec<T, N>(T(x.toFloat()))); }
     [BackwardDerivative(cast_bwd)]
-    public static This cast<S : IReal>(DiffCoopVec<S, N> x) { return This(CoopVec<S, N>(x.cv)); }
+    public static This cast<S : IReal>(DiffCoopVec<S, N> x) { return This(CoopVec<T, N>(x.cv)); }
     [BackwardDerivative(indexRead_bwd)]
     public static T indexRead(This x, int i) { return x.cv[i]; }
     [BackwardDerivative(indexWrite_bwd)]
@@ -177,6 +180,12 @@ public struct DiffCoopVec<T : IReal, int N> : IDifferentiable, IArray<T>, IArith
     }
 }
 
+// Explicit operators: the generic IArithmetic operators are not differentiable.
+[BackwardDifferentiable] public DiffCoopVec<T, N> operator +<T : IReal, int N>(DiffCoopVec<T, N> lhs, DiffCoopVec<T, N> rhs) { return DiffCoopVec<T, N>::add(lhs, rhs); }
+[BackwardDifferentiable] public DiffCoopVec<T, N> operator -<T : IReal, int N>(DiffCoopVec<T, N> lhs, DiffCoopVec<T, N> rhs) { return DiffCoopVec<T, N>::sub(lhs, rhs); }
+[BackwardDifferentiable] public DiffCoopVec<T, N> operator *<T : IReal, int N>(DiffCoopVec<T, N> lhs, DiffCoopVec<T, N> rhs) { return DiffCoopVec<T, N>::mul(lhs, rhs); }
+[BackwardDifferentiable] public DiffCoopVec<T, N> operator /<T : IReal, int N>(DiffCoopVec<T, N> lhs, DiffCoopVec<T, N> rhs) { return DiffCoopVec<T, N>::div(lhs, rhs); }
+[BackwardDifferentiable] public DiffCoopVec<T, N> operator -<T : IReal, int N>(DiffCoopVec<T, N> x) { return DiffCoopVec<T, N>::neg(x); }
 [BackwardDifferentiable] public DiffCoopVec<S, N> operator +<T : IReal, S : IReal, int N>(DiffCoopVec<S, N> lhs, const T rhs) { return lhs + DiffCoopVec<S, N>(rhs); }
 [BackwardDifferentiable] public DiffCoopVec<S, N> operator -<T : IReal, S : IReal, int N>(DiffCoopVec<S, N> lhs, const T rhs) { return lhs - DiffCoopVec<S, N>(rhs); }
 [BackwardDifferentiable] public DiffCoopVec<S, N> operator /<T : IReal, S : IReal, int N>(DiffCoopVec<S, N> lhs, const T rhs) { return lhs / DiffCoopVec<S, N>(rhs); }

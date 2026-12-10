@@ -38,7 +38,7 @@ public extension<T : IReal, int Width> SmeLU<T, Width> : IModel<DiffCoopVec<T, W
 {
     typealias CV = DiffCoopVec<T, Width>;
 
-    [BackwardDerivative(backward)]
+    [BackwardDifferentiable, BackwardDerivative(backward)]
     public DiffCoopVec<T, Width> forward(DiffCoopVec<T, Width> x)
     {
         let left = max(Beta * x, x + Alpha * (T(1.f) - Beta));

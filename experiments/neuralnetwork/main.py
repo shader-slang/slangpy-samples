@@ -15,7 +15,7 @@ import slangpy as spy
 from slangpy.reflection import SlangType
 
 
-def training_main():
+def training_main(batch_size: int = 256):
     # Create vulkan device and add include paths of neural network library
     device = spy.create_device(DeviceType.vulkan, False, include_paths=nn.slang_include_paths())
 
@@ -68,8 +68,14 @@ def training_main():
     model.initialize(module, module.float2)
     optim.initialize(module, model.parameters())
 
-    # Optimize in increments of 256x256 samples per batch
-    batch_shape = (256, 256)
+    # Pack the model into a shader object once. Its parameter tensors don't change, so the
+    # packed object can be reused for every call, which avoids re-marshalling the nested
+    # model on each dispatch.
+    packed_model = spy.pack(module, model)
+
+    # Optimize in increments of batch_size x batch_size samples per batch. Larger batches do more
+    # GPU work per dispatch, which hides the fixed CPU cost of each call.
+    batch_shape = (batch_size, batch_size)
     loss_scale = grad_scale / math.prod(batch_shape)
     num_batches_per_epoch = 10
 
@@ -100,7 +106,7 @@ def training_main():
         for i in range(num_batches_per_epoch):
             # Backpropagate network loss
             module.trainTexture.append_to(
-                command_encoder, model, rng, target_tex, sampler, loss_scale
+                command_encoder, packed_model, rng, target_tex, sampler, loss_scale
             )
             optim.step(command_encoder)
 
@@ -119,7 +125,7 @@ def training_main():
 
         # Evaluate the neural network over the uv_grid and write the results to the
         # output texture
-        module.evalModel(model, uv_grid, _result=app.output)
+        module.evalModel(packed_model, uv_grid, _result=app.output)
 
         app.present()
         timer.stop()
@@ -168,7 +174,7 @@ class ToGrayscale(nn.IModel):
 def create_uv_grid(device: Device, resolution: int):
     span = np.linspace(0, 1, resolution, dtype=np.float32)
     uvs_np = np.stack(np.broadcast_arrays(span[None, :], span[:, None]), axis=2)
-    uvs = Tensor.empty(device, "float2", shape=(resolution, resolution))
+    uvs = Tensor.empty(device, (resolution, resolution), "float2")
     uvs.copy_from_numpy(uvs_np)
     return uvs
 
@@ -207,4 +213,14 @@ class Timer:
 
 
 if __name__ == "__main__":
-    training_main()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Fit a neural network to a texture.")
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=256,
+        help="Side length of the square batch of training samples per dispatch (default: 256).",
+    )
+    args = parser.parse_args()
+    training_main(batch_size=args.batch_size)
